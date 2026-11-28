@@ -1,62 +1,72 @@
-# PMPP
+# PMPP — CUDA exercises
 
-Working through **Programming Massively Parallel Processors: A Hands-on
-Approach** (Hwu, Kirk & El Hajj) — CUDA implementations run on real hardware
-against real data, not synthetic buffers.
+My solutions to the exercises in **Programming Massively Parallel Processors:
+A Hands-on Approach** by Wen-mei Hwu, David Kirk and Izzat El Hajj, written in
+CUDA C.
 
-Each chapter's code lives in its own folder with its own `Makefile`, so no
-chapter depends on another. Clone it, `cd` into a folder, `make`.
+Each example takes a real image as input, runs a kernel from the book on the
+GPU, writes the result as a PNG, and compares it against a plain CPU
+implementation of the same algorithm.
 
-## Contents
+## What's inside
 
-| Folder | Book chapters | What it does |
+| Folder | Chapter | Description |
 |---|---|---|
-| [`pmpp_grayscale/`](pmpp_grayscale/) | Ch. 2–3 | `colorToGrayscaleConversion` — RGB photo in, 8-bit grayscale PNG out, verified against a CPU reference |
-| [`pmpp_blur/`](pmpp_blur/) | Ch. 3 | `blurKernel` — grayscale photo in, box-blurred 8-bit PNG out, verified against a CPU reference |
+| [`pmpp_grayscale/`](pmpp_grayscale/) | 2–3 | Converts an RGB image to grayscale |
+| [`pmpp_blur/`](pmpp_blur/) | 3 | Applies a box blur to a grayscale image |
+| [`vendor/`](vendor/) | — | [stb](https://github.com/nothings/stb) headers used to load and save images |
 
-Ch. 2 supplies the host-side pattern (`cudaMalloc` → `cudaMemcpy` → launch →
-`cudaFree`); Ch. 3 supplies the 2D grid and the grayscale kernel itself.
+Every chapter folder is self-contained, with its own `Makefile`.
 
-## Hardware and toolchain
+## Requirements
 
-Everything here is developed and benchmarked on:
+- An NVIDIA GPU
+- [CUDA Toolkit](https://developer.nvidia.com/cuda-downloads) (developed with 13.3)
+- A host C++ compiler supported by your CUDA version (developed with `g++-15`)
 
-| | |
-|---|---|
-| GPU | NVIDIA GeForce RTX 5070 Max-Q / Mobile (Blackwell, GB206, 8 GB) |
-| Compute capability | `sm_120` |
-| CUDA | 13.3 |
-| Host compiler | `g++-15` |
-| OS | Arch Linux |
-
-## Building on different hardware
-
-Two knobs, both overridable per invocation:
+## Build and run
 
 ```sh
-make ARCH=sm_86        # match your card's compute capability
-make CCBIN=g++-14      # pick a host compiler your CUDA release accepts
+git clone git@github.com:nikpopesku/pmpp.git
+cd pmpp/pmpp_grayscale
+make
+./grayscale input.jpg output.png
 ```
 
-`ARCH` defaults to `sm_120` and must match your GPU. `CCBIN` exists because
-CUDA 13.3 rejects Arch's system gcc 16; if your distro ships a gcc that your
-CUDA supports, you can drop the flag.
+The blur example works the same way:
 
-## Conventions
+```sh
+cd pmpp_blur
+make
+./blur input.jpg output.png
+```
 
-- **Images are gitignored.** Inputs and outputs are local test data, so a fresh
-  clone ships no photos — point the programs at any image on your machine.
-- **Every kernel is checked against a CPU reference** on each run, and prints
-  its own timing and effective bandwidth. Results are stated, not assumed.
-- **Third-party code lives in the top-level `vendor/`**, shared by every
-  chapter folder, and is host-side only. Nothing in those files runs on the
-  GPU.
+The programs print the image size, kernel time and bandwidth, and how many
+pixels differ from the CPU result.
 
-## Note on floating point
+No sample images are included in the repository; use any JPG or PNG you
+have.
 
-The GPU and CPU results are not always bit-identical, and that is expected
-rather than a bug. `nvcc` contracts expressions like `a*x + b*y + c*z` into FMA
-instructions, which carry more intermediate precision than the CPU's separate
-multiply-then-add. In the grayscale conversion this moves ~0.1% of pixels across
-a rounding boundary, always by exactly 1/255. Building with `-fmad=false`
-restores bit-exact agreement at roughly a 3% cost.
+### Building for a different GPU or compiler
+
+The Makefiles default to `sm_120` (RTX 50-series) and `g++-15`. Override
+them on the command line:
+
+```sh
+make ARCH=sm_86          # use your GPU's compute capability
+make CCBIN=g++-14        # use a host compiler your CUDA version accepts
+```
+
+## A note on results
+
+The GPU and CPU outputs can differ by 1 (out of 255) on a small number of
+pixels. This is expected: the GPU compiler uses fused multiply-add
+instructions, which round slightly differently from the CPU. See
+[`pmpp_grayscale/README.md`](pmpp_grayscale/README.md) for details and how to
+build a bit-exact version.
+
+## Tested on
+
+- NVIDIA GeForce RTX 5070 Laptop GPU (Blackwell, 8 GB)
+- CUDA 13.3, `g++-15`
+- Arch Linux
